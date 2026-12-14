@@ -2,7 +2,7 @@
  * Virtual Gun Safe interface.
  * Keep APP_BUILD in sync with sw.js.
  */
-const APP_BUILD = "2026-12-14-v3";
+const APP_BUILD = "2026-12-14-v4";
 
 const ui = {
   routeKey: "",
@@ -357,6 +357,7 @@ function page(opts) {
     ? '<div class="update"><span>Update ready</span><button type="button" class="btn btn-small btn-primary" data-action="reload-app">Reload</button></div>'
     : "";
   const error = ui.storageError ? `<p class="form-error">${esc(ui.storageError)}</p>` : "";
+  const head = opts.head ? `<div class="screen-head">${opts.head}</div>` : "";
   return `<div class="frame${ui.sheet ? " locked" : ""}">
     ${update}
     <header class="top">
@@ -365,6 +366,7 @@ function page(opts) {
       <div class="top-actions">${opts.actions || ""}</div>
     </header>
     ${toastHtml()}
+    ${head}
     <main class="main" ${opts.test ? `data-testid="${opts.test}"` : ""}>${error}${opts.body || ""}</main>
     ${opts.footer || ""}
     ${opts.hideTabs ? "" : tabs(opts.tab)}
@@ -509,11 +511,11 @@ function renderSafe() {
     title: "Safe",
     test: "safe-screen",
     actions: '<a class="btn btn-primary btn-small" href="#/guns/new">Add</a>',
-    body: `
+    head: `
       <p class="statline">${esc(safeSummaryLine())}</p>
       <input class="filter" data-preserve="1" data-preserve-key="safe-filter" data-filter="safe" placeholder="Filter the safe" value="${esc(ui.safeQuery)}" aria-label="Filter the safe">
-      ${types.length ? `<div class="chips-scroll" role="group" aria-label="Gun type">${typeChips}</div>` : ""}
-      <div class="list">${cards}</div>`
+      ${types.length ? `<div class="chips-scroll" role="group" aria-label="Gun type">${typeChips}</div>` : ""}`,
+    body: `<div class="list">${cards}</div>`
   });
 }
 
@@ -542,7 +544,7 @@ function renderGun(id) {
     title: SafeLogic.gunTitle(gun),
     back: "#/safe",
     test: "gun-screen",
-    body: `
+    body: `<div class="column">
       ${photos ? `<div class="photo-row">${photos}</div>` : ""}
       <dl class="spec">
         <div><dt>Caliber</dt><dd>${esc(gun.caliber || "—")}</dd></div>
@@ -560,7 +562,8 @@ function renderGun(id) {
         <a class="btn btn-ghost btn-block" href="#/guns/${esc(id)}/edit">Edit gun</a>
         <button type="button" class="btn btn-ghost btn-block" data-action="duplicate-gun" data-id="${esc(id)}">Duplicate</button>
         <button type="button" class="btn btn-danger btn-block" data-action="ask-delete-gun" data-id="${esc(id)}">Delete gun</button>
-      </div>`
+      </div>
+    </div>`
   });
 }
 
@@ -591,7 +594,7 @@ function renderGunForm(id) {
     hideTabs: true,
     test: "gun-form",
     footer: `<form id="gun-form" data-action="save-gun"></form><div class="formbar"><button type="submit" form="gun-form" class="btn btn-primary btn-block">${existing ? "Save gun" : "Add gun"}</button></div>`,
-    body: `<div class="stack">
+    body: `<div class="stack column">
       ${linkBox()}
       ${ui.formError ? `<p class="form-error">${esc(ui.formError)}</p>` : ""}
       ${field({ name: "make", label: "Make", form: "gun-form", suggest: "make", attrs: 'autocomplete="off" autocapitalize="words"' })}
@@ -658,7 +661,7 @@ function renderBuild(id) {
     title: build.name || "Build",
     back: "#/builds",
     test: "build-screen",
-    body: `<div class="stack">
+    body: `<div class="stack column">
       <p class="muted">${esc(build.platform || "No platform yet")}</p>
       ${build.notes ? `<p class="notes">${esc(build.notes)}</p>` : ""}
       ${costBlock(parts)}
@@ -685,7 +688,7 @@ function renderBuildForm(id) {
     hideTabs: true,
     test: "build-form",
     footer: `<form id="build-form" data-action="save-build"></form><div class="formbar"><button type="submit" form="build-form" class="btn btn-primary btn-block">${existing ? "Save build" : "Create build"}</button></div>`,
-    body: `<div class="stack">
+    body: `<div class="stack column">
       ${linkBox()}
       ${ui.formError ? `<p class="form-error">${esc(ui.formError)}</p>` : ""}
       <p class="hint">A build does not need a base gun. Name it, then add parts one by one on the next screen.</p>
@@ -706,7 +709,8 @@ function renderSpares() {
       hideTabs: true,
       actions: '<button type="button" class="btn btn-small btn-ghost" data-action="cancel-select">Cancel</button>',
       footer: `<div class="formbar"><button type="button" class="btn btn-primary btn-block" data-action="open-assign" ${count ? "" : "disabled"}>Assign to a gun or build</button></div>`,
-      body: `<div class="row-actions"><button type="button" class="text-btn" data-action="select-shown">Select shown</button><button type="button" class="text-btn" data-action="select-none">Clear</button></div>${spareList(true)}`
+      head: `<div class="row-actions"><button type="button" class="text-btn" data-action="select-shown">Select shown</button><button type="button" class="text-btn" data-action="select-none">Clear</button></div>`,
+      body: spareList(true)
     });
   }
   const quick = SafeLogic.CATEGORIES.map((cat) => `<button type="button" class="chip" data-action="quick-add" data-category="${cat.id}">${esc(cat.label)}</button>`).join("");
@@ -715,13 +719,13 @@ function renderSpares() {
     title: "Spare parts",
     test: "spares-screen",
     actions: '<button type="button" class="btn btn-small btn-ghost" data-action="start-select">Select</button><a class="btn btn-primary btn-small" href="#/spares/add">Add</a>',
-    body: `
+    head: `
       <p class="statline">${esc(spareStat())}</p>
       <p class="hint">Add everything here first, then select a batch and assign it to one gun or build.</p>
       <input class="filter" data-preserve="1" data-preserve-key="spare-filter" data-filter="spare" placeholder="Filter spare parts" value="${esc(ui.spareQuery)}" aria-label="Filter spare parts">
       <p class="label">Quick add</p>
-      <div class="chips-scroll" aria-label="Quick add by category">${quick}</div>
-      ${spareList(false)}`
+      <div class="chips-scroll" aria-label="Quick add by category">${quick}</div>`,
+    body: spareList(false)
   });
 }
 
@@ -769,7 +773,7 @@ function renderAddParts(kind, id) {
       hideTabs: true,
       test: "add-part-screen",
       footer: `<div class="formbar"><button type="button" class="btn btn-primary btn-block" data-action="add-picked" ${count ? "" : "disabled"}>${count ? `Add ${count} to ${esc(target.title)}` : "Select spare parts"}</button><button type="button" class="btn btn-ghost btn-block" data-action="done-add">Done</button></div>`,
-      body: `<div class="stack">${toggle}${status}<p class="hint">These are already in Spare parts. Check the ones that belong on ${esc(target.title)}.</p>${sparePicker(target)}</div>`
+      body: `<div class="stack column">${toggle}${status}<p class="hint">These are already in Spare parts. Check the ones that belong on ${esc(target.title)}.</p>${sparePicker(target)}</div>`
     });
   }
   const counter = ui.addedCount
@@ -781,7 +785,7 @@ function renderAddParts(kind, id) {
     hideTabs: true,
     test: "add-part-screen",
     footer: `<form id="part-form" data-action="save-part"></form><div class="formbar">${counter}<button type="submit" form="part-form" class="btn btn-primary btn-block">Save and add another</button><button type="button" class="btn btn-ghost btn-block" data-action="done-add">Done</button></div>`,
-    body: `<div class="stack">
+    body: `<div class="stack column">
       ${toggle}
       ${status}
       ${linkBox()}
@@ -861,7 +865,7 @@ function renderPart(id) {
     title: part.name || "Part",
     back: partHome(part),
     test: "part-screen",
-    body: `<div class="stack">
+    body: `<div class="stack column">
       <p class="where">${esc(where)}</p>
       <p class="muted">${esc(partLine(part))}</p>
       ${part.location.kind === "build" ? statusSeg(part.location.status, "set-status", part.id) : ""}
@@ -889,7 +893,7 @@ function renderPartForm(id) {
     hideTabs: true,
     test: "part-form",
     footer: `<form id="part-edit-form" data-action="save-part-edit"></form><div class="formbar"><button type="submit" form="part-edit-form" class="btn btn-primary btn-block">Save part</button></div>`,
-    body: `<div class="stack">
+    body: `<div class="stack column">
       ${linkBox()}
       ${ui.formError ? `<p class="form-error">${esc(ui.formError)}</p>` : ""}
       <div class="field"><span>Category</span>${chips(SafeLogic.CATEGORIES, draft.category, "set-draft-category")}</div>
@@ -924,9 +928,10 @@ function renderMore() {
     tab: "more",
     title: "More",
     test: "more-screen",
-    body: `<div class="stack">
+    head: `
       <input class="filter" data-preserve="1" data-preserve-key="global-search" data-filter="search" placeholder="Search guns, parts, and builds" value="${esc(ui.searchQuery)}" aria-label="Search everything">
-      <div class="chips-scroll" role="group" aria-label="Search filter">${filters}</div>
+      <div class="chips-scroll" role="group" aria-label="Search filter">${filters}</div>`,
+    body: `<div class="stack column">
       ${resultHtml}
       <div class="card stack">
         <div class="kv"><span>Guns</span><strong>${sum.guns}</strong></div>
