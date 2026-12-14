@@ -1,6 +1,6 @@
 /* Keep APP_BUILD in sync with js/app.js. Network-first for the app shell so an
    open install can pick up a new version; icons stay cache-first. */
-const APP_BUILD = "2026-12-14-v2";
+const APP_BUILD = "2026-12-14-v3";
 const CACHE_NAME = "virtual-gun-safe-v1";
 const APP_SHELL = [
   "./index.html",

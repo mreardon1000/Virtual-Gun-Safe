@@ -198,7 +198,7 @@ a.card-link.stack { align-items: stretch; }
 .card-link:active, button.card:active { background: #222a25; }
 .card-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; text-decoration: none; color: inherit; }
 .card-copy strong, .dest span { overflow-wrap: anywhere; }
-.part-row { align-items: center; }
+.part-row { display: flex; align-items: center; gap: 12px; }
 
 .thumb, .mono {
   width: 56px;

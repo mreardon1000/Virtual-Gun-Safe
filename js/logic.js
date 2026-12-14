@@ -1137,6 +1137,80 @@
     return parsePrice(match[0]);
   }
 
+  function usablePrice(value) {
+    const n = parsePrice(value);
+    if (n == null || n < 0.5 || n >= 100000) return null;
+    return n;
+  }
+
+  function pricesFromJsonLd(ld) {
+    const blocks = Array.isArray(ld) ? ld : (ld ? [ld] : []);
+    const found = [];
+    function consider(node) {
+      if (!node || typeof node !== "object") return;
+      if (Array.isArray(node)) {
+        node.forEach(consider);
+        return;
+      }
+      const type = String(node["@type"] || "");
+      if (/offer/i.test(type)) {
+        const n = usablePrice(node.lowPrice != null ? node.lowPrice : node.price);
+        if (n != null) found.push(n);
+      }
+      if (node["@graph"]) consider(node["@graph"]);
+      if (node.offers) consider(node.offers);
+      if (node.priceSpecification) consider(node.priceSpecification);
+    }
+    blocks.forEach((block) => {
+      if (typeof block === "string") {
+        try {
+          consider(JSON.parse(block));
+        } catch (err) {
+          /* ignore a script that is not JSON */
+        }
+        return;
+      }
+      consider(block);
+    });
+    return found;
+  }
+
+  function amazonAsin(url) {
+    let host = "";
+    let text = String(url || "");
+    try {
+      const parsed = new URL(text);
+      host = parsed.hostname.replace(/^www\./, "");
+      text = `${parsed.pathname}${parsed.search}`;
+    } catch (err) {
+      return "";
+    }
+    if (!/(^|\.)amazon\.[a-z.]+$/i.test(host) && host !== "amzn.to") return "";
+    const match = text.match(/\/(?:dp|gp\/product|gp\/aw\/d|product)\/([A-Z0-9]{10})(?:[/?#]|$)/i)
+      || text.match(/\/clp\/([A-Z0-9]{10})(?:[/?#]|$)/i)
+      || text.match(/[?&]asin=([A-Z0-9]{10})(?:&|$)/i);
+    return match ? match[1].toUpperCase() : "";
+  }
+
+  function siteHost(url) {
+    try {
+      return new URL(url).hostname.replace(/^www\./, "");
+    } catch (err) {
+      return "this site";
+    }
+  }
+
+  function isWallTitle(title) {
+    return /gdpr|captcha|access denied|just a moment|robot check|are you a human|pardon our interruption|attention required|verify you are human|enable javascript/i.test(String(title || ""));
+  }
+
+  function isBlockedLookup(json) {
+    if (!json || typeof json !== "object") return false;
+    if (json.code === "EPROXYNEEDED") return true;
+    const blob = `${json.message || ""} ${JSON.stringify(json.data || "")}`;
+    return /antibot|captcha|cloudflare|akamai/i.test(blob);
+  }
+
   function imageFromMeta(data) {
     const image = data && data.image;
     const url = typeof image === "string" ? image : image && image.url;
@@ -1144,11 +1218,42 @@
     return "";
   }
 
+  function blockedListing(pageUrl, brands) {
+    const fallback = fallbackFromUrl(pageUrl, brands) || {
+      name: "Product",
+      brand: "",
+      price: null,
+      imageUrl: "",
+      source: "url",
+      link: clip(pageUrl, 2000)
+    };
+    const host = siteHost(pageUrl);
+    const asin = amazonAsin(pageUrl);
+    const name = asin && /amazon\.com/i.test(fallback.name || "") ? `Amazon ${asin}` : fallback.name;
+    return {
+      ...fallback,
+      name,
+      price: null,
+      imageUrl: "",
+      priceStatus: "blocked",
+      asin,
+      note: `Couldn't read the price from ${host}. The site blocked the lookup. Enter it manually.`
+    };
+  }
+
   function metaFromMicrolink(json, pageUrl, brands) {
+    if (isBlockedLookup(json)) return blockedListing(pageUrl, brands);
     if (!json || json.status !== "success" || !json.data) return null;
     const data = json.data;
+    const resolved = typeof data.url === "string" && /^https?:\/\//i.test(data.url) ? data.url : pageUrl;
     const title = cleanTitle(data.title);
     if (!title || /^page not found$/i.test(title)) return null;
+    if (isWallTitle(title)) {
+      const blocked = blockedListing(resolved || pageUrl, brands);
+      blocked.asin = amazonAsin(resolved) || amazonAsin(pageUrl) || blocked.asin;
+      if (resolved && resolved !== pageUrl) blocked.link = clip(resolved, 2000);
+      return blocked;
+    }
     let host = "";
     try {
       host = new URL(pageUrl).hostname;
@@ -1157,19 +1262,64 @@
     }
     const brand = brandInText(title, brands) || brandFromHost(host, brands) || brandFromHost(String(data.publisher || ""), brands) || "";
     const description = String(data.description || "");
+    const ldPrice = pricesFromJsonLd(data.ld)[0];
+    const price = usablePrice(ldPrice)
+      || usablePrice(data.priceMeta)
+      || usablePrice(data.lowPrice)
+      || usablePrice(data.priceText)
+      || usablePrice(data.amazon)
+      || usablePrice(data.magento)
+      || usablePrice(data.lead)
+      || usablePrice(data.price)
+      || priceFromText(description)
+      || priceFromText(title);
+    const asin = amazonAsin(resolved) || amazonAsin(pageUrl);
+    let name = title;
+    if (asin && /amazon\./i.test(resolved) && (!name || isWallTitle(name))) {
+      const fromSlug = fallbackFromUrl(resolved, brands);
+      name = (fromSlug && fromSlug.name && !/amazon\.com/i.test(fromSlug.name)) ? fromSlug.name : `Amazon ${asin}`;
+    }
     return {
-      name: title,
+      name,
       brand,
-      price: parsePrice(data.price) || priceFromText(description) || priceFromText(title),
+      price,
       imageUrl: imageFromMeta(data),
       source: "lookup",
-      link: clip(pageUrl, 2000)
+      link: clip(resolved || pageUrl, 2000),
+      priceStatus: price == null ? "unavailable" : "found",
+      asin,
+      note: price == null
+        ? `Couldn't read the price from ${siteHost(resolved || pageUrl)}. Enter it manually.`
+        : ""
     };
   }
 
   function microlinkRequestUrl(productUrl) {
     const endpoint = new URL("https://api.microlink.io/");
-    endpoint.searchParams.set("url", productUrl);
+    const params = {
+      url: productUrl,
+      "data.priceMeta.0.selector": 'meta[property="product:price:amount"]',
+      "data.priceMeta.0.attr": "content",
+      "data.priceMeta.1.selector": 'meta[property="og:price:amount"]',
+      "data.priceMeta.1.attr": "content",
+      "data.priceMeta.2.selector": 'meta[itemprop="price"]',
+      "data.priceMeta.2.attr": "content",
+      "data.priceMeta.3.selector": '[itemprop="price"]',
+      "data.priceMeta.3.attr": "content",
+      "data.priceText.selector": '[itemprop="price"]',
+      "data.priceText.attr": "text",
+      "data.lowPrice.selector": '[itemprop="lowPrice"]',
+      "data.lowPrice.attr": "content",
+      "data.amazon.selector": ".a-price .a-offscreen",
+      "data.amazon.attr": "text",
+      "data.magento.selector": "[data-price-amount]",
+      "data.magento.attr": "data-price-amount",
+      "data.lead.selector": ".product-views-price-lead",
+      "data.lead.attr": "text",
+      "data.ld.selectorAll": 'script[type="application/ld+json"]',
+      "data.ld.attr": "text"
+    };
+    Object.keys(params).forEach((key) => endpoint.searchParams.set(key, params[key]));
     return endpoint.toString();
   }
 
@@ -1228,6 +1378,7 @@
     buildBackup,
     parseBackup,
     extractUrl,
+    amazonAsin,
     matchListing,
     humanizeSlug,
     brandInText,

@@ -2,7 +2,7 @@
  * Virtual Gun Safe interface.
  * Keep APP_BUILD in sync with sw.js.
  */
-const APP_BUILD = "2026-12-14-v2";
+const APP_BUILD = "2026-12-14-v3";
 
 const ui = {
   routeKey: "",
@@ -536,7 +536,7 @@ function renderGun(id) {
     if (!src) return "";
     return `<button type="button" class="photo-btn" data-action="open-photo" data-photo-id="${esc(photo.id)}" data-owner="${esc(gun.id)}"><img alt="Photo of ${esc(SafeLogic.gunTitle(gun))}" src="${esc(src)}"></button>`;
   }).join("");
-  const rows = parts.map((part) => `<div class="card part-row"><a class="card-copy" href="#/parts/${esc(part.id)}"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></a><button type="button" class="btn btn-small btn-ghost" data-action="open-move" data-id="${esc(part.id)}">Move</button></div>`).join("");
+  const rows = parts.map((part) => `<div class="card part-row">${partThumb(part)}<a class="card-copy" href="#/parts/${esc(part.id)}"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></a><button type="button" class="btn btn-small btn-ghost" data-action="open-move" data-id="${esc(part.id)}">Move</button></div>`).join("");
   return page({
     tab: "safe",
     title: SafeLogic.gunTitle(gun),
@@ -646,7 +646,7 @@ function renderBuild(id) {
   const build = buildById(id);
   if (!build) return missing("That build isn't on this phone.", "#/builds");
   const parts = SafeLogic.partsFor(state, "build", id);
-  const rows = parts.map((part) => `<div class="card stack"><a class="card-copy" href="#/parts/${esc(part.id)}"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></a>${statusSeg(part.location.status, "set-status", part.id)}<button type="button" class="btn btn-small btn-ghost" data-action="open-move" data-id="${esc(part.id)}">Move</button></div>`).join("");
+  const rows = parts.map((part) => `<div class="card stack"><div class="part-row">${partThumb(part)}<a class="card-copy" href="#/parts/${esc(part.id)}"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></a></div>${statusSeg(part.location.status, "set-status", part.id)}<button type="button" class="btn btn-small btn-ghost" data-action="open-move" data-id="${esc(part.id)}">Move</button></div>`).join("");
   const gunLink = build.convertedGunId && gunById(build.convertedGunId)
     ? `<a class="btn btn-ghost btn-block" href="#/guns/${esc(build.convertedGunId)}">Open the gun in the safe</a>`
     : "";
@@ -738,12 +738,19 @@ function spareList(selecting) {
   }).join("");
 }
 
+function partThumb(part) {
+  const src = safeSrc(part && part.photo);
+  const letter = String((part && (part.name || part.brand)) || SafeLogic.categoryLabel(part && part.category) || "?").trim().slice(0, 1).toUpperCase() || "?";
+  if (!src) return `<span class="mono" aria-hidden="true">${esc(letter)}</span>`;
+  return `<img class="thumb" alt="" src="${esc(src)}" loading="lazy" decoding="async" data-letter="${esc(letter)}">`;
+}
+
 function spareRow(part, selecting) {
   if (selecting) {
     const on = Boolean(ui.selected[part.id]);
-    return `<button type="button" class="card pick${on ? " on" : ""}" data-action="toggle-selected" data-id="${esc(part.id)}" aria-pressed="${on}"><span class="check${on ? " on" : ""}"></span><span class="card-copy"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></span></button>`;
+    return `<button type="button" class="card pick${on ? " on" : ""}" data-action="toggle-selected" data-id="${esc(part.id)}" aria-pressed="${on}"><span class="check${on ? " on" : ""}"></span>${partThumb(part)}<span class="card-copy"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></span></button>`;
   }
-  return `<div class="card part-row"><a class="card-copy" href="#/parts/${esc(part.id)}"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></a><button type="button" class="btn btn-small btn-ghost" data-action="open-move" data-id="${esc(part.id)}">Move</button></div>`;
+  return `<div class="card part-row">${partThumb(part)}<a class="card-copy" href="#/parts/${esc(part.id)}"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></a><button type="button" class="btn btn-small btn-ghost" data-action="open-move" data-id="${esc(part.id)}">Move</button></div>`;
 }
 
 function renderAddParts(kind, id) {
@@ -812,12 +819,13 @@ function lookupCard() {
   const result = ui.lookupResult;
   if (!result) return "";
   const img = result.imageUrl && safeSrc(result.imageUrl);
-  const price = result.price != null ? SafeLogic.formatMoney(result.price) : "No price listed";
+  const price = result.price != null ? SafeLogic.formatMoney(result.price) : "";
+  const bits = [result.brand, price, result.asin ? `ASIN ${result.asin}` : ""].filter(Boolean);
   return `<div class="preview" data-testid="lookup-result">
-    ${img ? `<img alt="" src="${esc(img)}">` : ""}
+    ${img ? `<img alt="" src="${esc(img)}" loading="lazy">` : ""}
     <div class="stack tight">
       <strong>${esc(result.name || "No name")}</strong>
-      <p class="muted">${esc([result.brand, price].filter(Boolean).join(" · "))}</p>
+      ${bits.length ? `<p class="muted">${esc(bits.join(" · "))}</p>` : ""}
       <p class="hint">${esc(result.message || "")}</p>
       <div class="row-actions">
         <button type="button" class="btn btn-small btn-primary" data-action="use-lookup">Use these details</button>
@@ -835,7 +843,7 @@ function sparePicker() {
   }
   const rows = parts.map((part) => {
     const on = Boolean(ui.pickSelected[part.id]);
-    return `<button type="button" class="card pick${on ? " on" : ""}" data-action="toggle-pick" data-id="${esc(part.id)}" aria-pressed="${on}"><span class="check${on ? " on" : ""}"></span><span class="card-copy"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></span></button>`;
+    return `<button type="button" class="card pick${on ? " on" : ""}" data-action="toggle-pick" data-id="${esc(part.id)}" aria-pressed="${on}"><span class="check${on ? " on" : ""}"></span>${partThumb(part)}<span class="card-copy"><strong>${esc(part.name || "Untitled part")}</strong><span class="muted">${esc(partLine(part))}</span></span></button>`;
   }).join("");
   return `<input class="filter" data-preserve="1" data-preserve-key="pick-filter" data-filter="pick" placeholder="Search spare parts" value="${esc(ui.sparePickQuery || "")}" aria-label="Search spare parts">
     <div class="row-actions"><button type="button" class="text-btn" data-action="pick-shown">Select shown</button><button type="button" class="text-btn" data-action="pick-none">Clear</button></div>
@@ -1310,6 +1318,31 @@ function applyListing(result, overwrite) {
   if (result.imageUrl && (overwrite || !ui.draft.photo)) ui.draft.photo = result.imageUrl;
 }
 
+function lookupMessage(result) {
+  if (!result) return "That link couldn't be read.";
+  if (result.note) return `${result.note} Only the link was sent.`;
+  if (result.price == null) return "Couldn't read the price from this site. Enter it manually. Only the link was sent.";
+  return "Review this before saving. Only the link was sent.";
+}
+
+async function shrinkProductImage(url) {
+  if (!url || String(url).startsWith("data:")) return url;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch(url, { mode: "cors", referrerPolicy: "no-referrer", signal: controller.signal });
+    if (!response.ok) return url;
+    const blob = await response.blob();
+    if (!blob.type.startsWith("image/")) return url;
+    const file = new File([blob], "product.jpg", { type: blob.type || "image/jpeg" });
+    return await resizeImage(file, 200, 0.7);
+  } catch (err) {
+    return url;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function pasteLink() {
   let text = "";
   try {
@@ -1369,20 +1402,20 @@ async function lookup(raw) {
         cache: "no-store"
       });
       clearTimeout(timer);
-      const json = response.ok ? await response.json() : null;
+      const json = await response.json().catch(() => null);
       result = SafeLogic.metaFromMicrolink(json, url, SafeCatalog.brands);
-      if (result) {
-        message = result.price == null
-          ? "Review this before saving. No price was listed, so you can type one. Only the link was sent."
-          : "Review this before saving. Only the link was sent.";
-      }
+      if (result && !message) message = lookupMessage(result);
     } catch (err) {
       if (seq !== lookupSeq) return;
       result = null;
     }
     if (!result) {
       result = SafeLogic.fallbackFromUrl(url, SafeCatalog.brands);
-      message = "The lookup didn't return a product, so this name comes from the link itself. Edit it before you save.";
+      if (result) {
+        result.priceStatus = "unavailable";
+        result.note = "The lookup didn't finish, so this name comes from the link. Enter the price manually.";
+      }
+      message = result ? result.note : "That link couldn't be read.";
     }
   }
   if (seq !== lookupSeq || ui.draft !== draftMark) return;
@@ -1392,7 +1425,11 @@ async function lookup(raw) {
     render();
     return;
   }
-  result.message = message;
+  if (result.imageUrl && result.priceStatus !== "blocked") {
+    result.imageUrl = await shrinkProductImage(result.imageUrl);
+  }
+  if (seq !== lookupSeq || ui.draft !== draftMark) return;
+  result.message = message || lookupMessage(result);
   result.match = SafeLogic.matchListing(result.name, result.brand, SafeCatalog);
   ui.lookupResult = result;
   applyListing(result, false);
@@ -1418,17 +1455,16 @@ function clearLookup() {
   render();
 }
 
-async function resizeImage(file) {
+async function resizeImage(file, maxEdge = 1280, quality = 0.72) {
   if (file.size > 15 * 1024 * 1024) throw new Error("That photo is too large.");
   const source = await loadBitmap(file);
-  const maxEdge = 1280;
   const scale = Math.min(1, maxEdge / Math.max(source.width, source.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(source.width * scale));
   canvas.height = Math.max(1, Math.round(source.height * scale));
   canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
   if (source.close) source.close();
-  return canvas.toDataURL("image/jpeg", 0.72);
+  return canvas.toDataURL("image/jpeg", quality);
 }
 
 function loadBitmap(file) {
@@ -2093,6 +2129,15 @@ async function boot() {
     ui.sheet = { type: "starter" };
   }
   const app = document.getElementById("app");
+  app.addEventListener("error", (event) => {
+    const img = event.target;
+    if (!img || img.tagName !== "IMG" || !img.classList.contains("thumb")) return;
+    const span = document.createElement("span");
+    span.className = "mono";
+    span.setAttribute("aria-hidden", "true");
+    span.textContent = img.getAttribute("data-letter") || "?";
+    img.replaceWith(span);
+  }, true);
   app.addEventListener("click", onClick);
   app.addEventListener("submit", (event) => {
     event.preventDefault();

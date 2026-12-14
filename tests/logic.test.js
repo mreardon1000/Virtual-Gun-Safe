@@ -248,8 +248,73 @@ test("link fallback reads a retailer slug and microlink requests only the url", 
   assert.equal(scope.model, "Diamondback Tactical");
   const request = new URL(logic.microlinkRequestUrl(shared));
   assert.equal(`${request.origin}${request.pathname}`, "https://api.microlink.io/");
-  assert.deepEqual([...request.searchParams.keys()], ["url"]);
   assert.equal(request.searchParams.get("url"), shared);
+  const extraKeys = [...request.searchParams.keys()].filter((key) => key !== "url");
+  assert.ok(extraKeys.length > 0);
+  assert.ok(extraKeys.every((key) => key.startsWith("data.")));
+  assert.equal(logic.amazonAsin("https://www.amazon.com/Vortex-Optics-Diamondback-Riflescope/dp/B0028NA8Q8"), "B0028NA8Q8");
+  assert.equal(logic.amazonAsin("https://www.amazon.com/dp/B07T9GK7SR?ref=share"), "B07T9GK7SR");
+  assert.equal(logic.amazonAsin("https://www.amazon.com/clp/B00HYRGN80"), "B00HYRGN80");
+  assert.equal(logic.amazonAsin("https://www.midwayusa.com/product/1018392279"), "");
+  const slugName = logic.fallbackFromUrl("https://www.amazon.com/Vortex-Optics-Diamondback-Riflescope/dp/B0028NA8Q8", catalog.brands);
+  assert.equal(slugName.name, "Vortex Optics Diamondback Riflescope");
+  const blocked = logic.metaFromMicrolink({
+    status: "fail",
+    code: "EPROXYNEEDED",
+    data: { url: "antibot protection" }
+  }, "https://www.cabelas.com/p/vortex-diamondback-rifle-scope", catalog.brands);
+  assert.equal(blocked.priceStatus, "blocked");
+  assert.equal(blocked.price, null);
+  assert.match(blocked.note, /blocked the lookup/);
+  assert.match(blocked.name, /Diamondback/);
+  const midway = logic.metaFromMicrolink({
+    status: "success",
+    data: {
+      title: "Vortex Optics Diamondback Tactical Rifle Scope 3-9x 40mm",
+      url: "https://www.midwayusa.com/product/1018392279",
+      image: { url: "https://media.example/scope.jpg" },
+      ld: [JSON.stringify({ "@type": "Product", offers: { "@type": "Offer", price: 125.99, priceCurrency: "USD" } })]
+    }
+  }, "https://www.midwayusa.com/product/1018392279", catalog.brands);
+  assert.equal(midway.price, 125.99);
+  assert.equal(midway.priceStatus, "found");
+  const arms = logic.metaFromMicrolink({
+    status: "success",
+    data: {
+      title: "SIG Sauer Romeo 5 Gen 2 Red Dot Sight",
+      priceMeta: "159.99",
+      lead: "$159.99"
+    }
+  }, "https://www.primaryarms.com/sig-sauer-romeo-5-gen-ii-2-moa-green-dot-sight", catalog.brands);
+  assert.equal(arms.price, 159.99);
+  const short = logic.metaFromMicrolink({
+    status: "success",
+    data: {
+      title: "Vortex Crossfire II Second Focal Plane Riflescopes",
+      url: "https://www.amazon.com/clp/B00HYRGN80",
+      image: { url: "https://m.media-amazon.com/images/I/scope.jpg" },
+      amazon: "$139.00"
+    }
+  }, "https://amzn.to/3pW9MpE", catalog.brands);
+  assert.equal(short.price, 139);
+  assert.equal(short.asin, "B00HYRGN80");
+  assert.equal(short.imageUrl, "https://m.media-amazon.com/images/I/scope.jpg");
+  const dp = logic.metaFromMicrolink({
+    status: "fail",
+    code: "EPROXYNEEDED",
+    message: "antibot protection"
+  }, "https://www.amazon.com/Vortex-Optics-Diamondback-Riflescope/dp/B0028NA8Q8", catalog.brands);
+  assert.equal(dp.priceStatus, "blocked");
+  assert.equal(dp.asin, "B0028NA8Q8");
+  assert.equal(dp.name, "Vortex Optics Diamondback Riflescope");
+  assert.equal(dp.price, null);
+  const bare = logic.metaFromMicrolink({
+    status: "fail",
+    code: "EPROXYNEEDED"
+  }, "https://www.amazon.com/dp/B07T9GK7SR", catalog.brands);
+  assert.equal(bare.asin, "B07T9GK7SR");
+  assert.equal(bare.name, "Amazon B07T9GK7SR");
+  assert.equal(bare.priceStatus, "blocked");
   const meta = logic.metaFromMicrolink({
     status: "success",
     data: {
