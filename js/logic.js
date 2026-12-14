@@ -981,6 +981,51 @@
     return match[0].replace(/[),.;]+$/g, "").slice(0, 2000);
   }
 
+  function phraseInText(text, phrase) {
+    const needle = String(phrase || "").trim();
+    if (needle.length < 2) return false;
+    const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(String(text || ""));
+  }
+
+  function bestLabeled(text, items) {
+    const hits = (items || []).filter((item) => item && phraseInText(text, item.label));
+    hits.sort((a, b) => String(b.label).length - String(a.label).length);
+    return hits[0] || null;
+  }
+
+  function matchListing(title, brandHint, catalog) {
+    const src = catalog || {};
+    const text = `${title || ""} ${brandHint || ""}`.replace(/\s+/g, " ").trim();
+    const make = brandInText(text, src.makes || []);
+    const models = src.models || [];
+    const gunModels = models.filter((item) => item && item.domain === "gun");
+    const scopedGuns = make
+      ? gunModels.filter((item) => !item.make || String(item.make).toLowerCase() === make.toLowerCase())
+      : gunModels;
+    const gunHit = bestLabeled(text, scopedGuns) || bestLabeled(text, gunModels);
+    const partHit = bestLabeled(text, models.filter((item) => item && item.domain === "part"));
+    const caliber = detectCaliber(text) || (gunHit && gunHit.caliber) || "";
+    let platform = "";
+    (src.platforms || []).forEach((item) => {
+      if (!platform && phraseInText(text, item)) platform = item;
+    });
+    if (!platform && gunHit && (src.platforms || []).some((item) => String(item).toLowerCase() === String(gunHit.type || "").toLowerCase())) {
+      platform = gunHit.type;
+    }
+    const brand = (partHit && partHit.make) || brandInText(text, src.brands || []) || String(brandHint || "").trim();
+    return {
+      make: make || (gunHit && gunHit.make) || "",
+      model: (gunHit && gunHit.label) || (partHit && partHit.label) || "",
+      caliber,
+      type: (gunHit && gunHit.type) || "",
+      barrelLength: (gunHit && gunHit.barrelLength) || "",
+      brand,
+      category: (partHit && partHit.category) || "",
+      platform: platform || ""
+    };
+  }
+
   function titleCaseWord(word) {
     if (!word) return "";
     if (/^(ii|iii|iv|ffp|sfp|moa|mrad|mrads|ar|lr|prc|blk|pcc|dmr|hd|lpvo)$/i.test(word)) {
@@ -1183,6 +1228,7 @@
     buildBackup,
     parseBackup,
     extractUrl,
+    matchListing,
     humanizeSlug,
     brandInText,
     fallbackFromUrl,

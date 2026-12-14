@@ -2,7 +2,7 @@
  * Virtual Gun Safe interface.
  * Keep APP_BUILD in sync with sw.js.
  */
-const APP_BUILD = "2026-12-14-v1";
+const APP_BUILD = "2026-12-14-v2";
 
 const ui = {
   routeKey: "",
@@ -97,6 +97,7 @@ function onRouteChange() {
   ui.formError = "";
   ui.lookupResult = null;
   ui.lookupBusy = false;
+  ui.lookedUpUrl = "";
   ui.addedCount = 0;
   ui.addMode = "new";
   ui.pickSelected = {};
@@ -184,7 +185,7 @@ function targetInfo(kind, id) {
 function blankGunDraft() {
   return {
     make: "", model: "", type: "", caliber: "", barrelLength: "", serial: "",
-    purchaseDate: "", purchasePrice: "", notes: "", photos: []
+    purchaseDate: "", purchasePrice: "", notes: "", photos: [], link: ""
   };
 }
 
@@ -199,7 +200,8 @@ function gunToDraft(gun) {
     purchaseDate: gun.purchaseDate,
     purchasePrice: gun.purchasePrice == null ? "" : String(gun.purchasePrice),
     notes: gun.notes,
-    photos: gun.photos.map((photo) => ({ id: photo.id, dataUrl: photo.dataUrl }))
+    photos: gun.photos.map((photo) => ({ id: photo.id, dataUrl: photo.dataUrl })),
+    link: ""
   };
 }
 
@@ -227,7 +229,7 @@ function partToDraft(part) {
 }
 
 function blankBuildDraft() {
-  return { name: "", platform: "", notes: "" };
+  return { name: "", platform: "", notes: "", link: "" };
 }
 
 function selectedIds() {
@@ -590,6 +592,7 @@ function renderGunForm(id) {
     test: "gun-form",
     footer: `<form id="gun-form" data-action="save-gun"></form><div class="formbar"><button type="submit" form="gun-form" class="btn btn-primary btn-block">${existing ? "Save gun" : "Add gun"}</button></div>`,
     body: `<div class="stack">
+      ${linkBox()}
       ${ui.formError ? `<p class="form-error">${esc(ui.formError)}</p>` : ""}
       ${field({ name: "make", label: "Make", form: "gun-form", suggest: "make", attrs: 'autocomplete="off" autocapitalize="words"' })}
       ${field({ name: "model", label: "Model", form: "gun-form", suggest: "gun-model", attrs: 'autocomplete="off" autocapitalize="words"' })}
@@ -674,7 +677,7 @@ function renderBuildForm(id) {
   const existing = id ? buildById(id) : null;
   if (id && !existing) return missing("That build isn't on this phone.", "#/builds");
   ensureDraft(() => (existing
-    ? { name: existing.name, platform: existing.platform, notes: existing.notes }
+    ? { name: existing.name, platform: existing.platform, notes: existing.notes, link: "" }
     : blankBuildDraft()));
   return page({
     title: existing ? "Edit build" : "New build",
@@ -683,8 +686,9 @@ function renderBuildForm(id) {
     test: "build-form",
     footer: `<form id="build-form" data-action="save-build"></form><div class="formbar"><button type="submit" form="build-form" class="btn btn-primary btn-block">${existing ? "Save build" : "Create build"}</button></div>`,
     body: `<div class="stack">
+      ${linkBox()}
       ${ui.formError ? `<p class="form-error">${esc(ui.formError)}</p>` : ""}
-      <p class="hint">Name it, then add parts on the next screen. You can paste links and mark each part planned, ordered, or installed.</p>
+      <p class="hint">A build does not need a base gun. Name it, then add parts one by one on the next screen.</p>
       ${field({ name: "name", label: "Name", form: "build-form", attrs: 'autocomplete="off" autocapitalize="words"' })}
       ${field({ name: "platform", label: "Platform", form: "build-form", suggest: "platform", attrs: 'autocomplete="off" autocapitalize="words" placeholder="AR-15"' })}
       ${field({ name: "notes", label: "Notes", form: "build-form", multiline: true })}
@@ -773,14 +777,14 @@ function renderAddParts(kind, id) {
     body: `<div class="stack">
       ${toggle}
       ${status}
-      <p class="hint">${kind === "spare" ? "The form stays open so you can enter the next part." : `New parts go straight onto ${esc(target.title)}.`} Pick a category, type a name, save.</p>
+      ${linkBox()}
+      <p class="hint">${kind === "spare" ? "The form stays open so you can enter the next part." : `New parts go straight onto ${esc(target.title)}.`} Or pick a category and type a name.</p>
       ${ui.formError ? `<p class="form-error">${esc(ui.formError)}</p>` : ""}
       <div class="field"><span>Category</span>${chips(SafeLogic.CATEGORIES, draft.category, "set-draft-category")}</div>
       ${field({ name: "name", label: "Name", form: "part-form", suggest: "part-model", attrs: 'autocomplete="off" autocapitalize="words"' })}
       ${field({ name: "brand", label: "Brand", form: "part-form", suggest: "brand", attrs: 'autocomplete="off" autocapitalize="words"' })}
       <div class="row2">${qtyControl("part-form")}${field({ name: "price", label: "Price", form: "part-form", attrs: 'inputmode="decimal" placeholder="Optional" autocomplete="off"' })}</div>
       ${kind === "spare" ? field({ name: "platform", label: "Fits platform", form: "part-form", suggest: "platform", attrs: 'autocomplete="off" placeholder="AR-15, optional"' }) : ""}
-      ${linkBlock()}
       ${field({ name: "notes", label: "Notes", form: "part-form", attrs: 'autocomplete="off" placeholder="Optional"' })}
     </div>`
   });
@@ -790,13 +794,15 @@ function qtyControl(form) {
   return `<div class="field"><span>Quantity</span><div class="qty"><button type="button" data-action="draft-qty" data-dir="-1" aria-label="Decrease quantity">−</button><input data-field="quantity" form="${form}" inputmode="numeric" value="${esc(ui.draft.quantity)}" aria-label="Quantity"><button type="button" data-action="draft-qty" data-dir="1" aria-label="Increase quantity">+</button></div></div>`;
 }
 
-function linkBlock() {
-  if (!ui.linkOpen) {
-    return '<button type="button" class="btn btn-ghost btn-block" data-action="toggle-link">Paste a product link</button>';
-  }
-  return `<div class="stack tight">
-    <label class="field"><span>Product link</span><input data-field="link" form="part-form" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://…" value="${esc(ui.draft.link || "")}"></label>
-    <p class="hint">Lookup sends only this link. Your inventory stays on this phone. A product photo, if one is found, is shown from that site for you to review.</p>
+function linkBox() {
+  return `<div class="link-box" data-testid="link-box">
+    <label class="field"><span>Product link</span>
+      <div class="link-row">
+        <input data-field="link" data-autolookup="1" inputmode="url" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Paste a product link" value="${esc((ui.draft && ui.draft.link) || "")}">
+        <button type="button" class="btn btn-primary" data-action="paste-link">Paste</button>
+      </div>
+    </label>
+    <p class="hint">Paste a link and the name fills in. Only the link is looked up. Your inventory stays on this phone.</p>
     <button type="button" class="btn btn-ghost btn-block" data-action="lookup" ${ui.lookupBusy ? "disabled" : ""}>${ui.lookupBusy ? "Looking up…" : "Look up"}</button>
     ${lookupCard()}
   </div>`;
@@ -876,13 +882,13 @@ function renderPartForm(id) {
     test: "part-form",
     footer: `<form id="part-edit-form" data-action="save-part-edit"></form><div class="formbar"><button type="submit" form="part-edit-form" class="btn btn-primary btn-block">Save part</button></div>`,
     body: `<div class="stack">
+      ${linkBox()}
       ${ui.formError ? `<p class="form-error">${esc(ui.formError)}</p>` : ""}
       <div class="field"><span>Category</span>${chips(SafeLogic.CATEGORIES, draft.category, "set-draft-category")}</div>
       ${field({ name: "name", label: "Name", form: "part-edit-form", suggest: "part-model" })}
       ${field({ name: "brand", label: "Brand", form: "part-edit-form", suggest: "brand" })}
       <div class="row2">${qtyControl("part-edit-form")}${field({ name: "price", label: "Price", form: "part-edit-form", attrs: 'inputmode="decimal" placeholder="Optional" autocomplete="off"' })}</div>
       ${field({ name: "platform", label: "Fits platform", form: "part-edit-form", suggest: "platform" })}
-      ${linkBlockEdit()}
       ${field({ name: "notes", label: "Notes", form: "part-edit-form", multiline: true })}
       <div class="field"><span>Photo</span>
         ${photo ? `<img class="hero" alt="" src="${esc(photo)}"><button type="button" class="btn btn-ghost" data-action="clear-part-photo">Remove photo</button>` : ""}
@@ -891,15 +897,6 @@ function renderPartForm(id) {
       </div>
     </div>`
   });
-}
-
-function linkBlockEdit() {
-  return `<div class="stack tight">
-    <label class="field"><span>Product link</span><input data-field="link" form="part-edit-form" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="https://…" value="${esc(ui.draft.link || "")}"></label>
-    <p class="hint">Lookup sends only this link. Your inventory stays on this phone.</p>
-    <button type="button" class="btn btn-ghost btn-block" data-action="lookup" ${ui.lookupBusy ? "disabled" : ""}>${ui.lookupBusy ? "Looking up…" : "Look up"}</button>
-    ${lookupCard()}
-  </div>`;
 }
 
 function renderMore() {
@@ -1102,7 +1099,7 @@ function saveNewPart() {
   ui.addedCount += 1;
   ui.formError = "";
   ui.lookupResult = null;
-  ui.linkOpen = false;
+  ui.lookedUpUrl = "";
   ui.draft = {
     name: "",
     brand,
@@ -1241,6 +1238,104 @@ function applyMove(ids, kind, id) {
   render();
 }
 
+let linkTimer = 0;
+let lookupSeq = 0;
+let lookupAbort = null;
+
+function readyProductUrl(value) {
+  const url = SafeLogic.extractUrl(value || "");
+  if (!url) return "";
+  try {
+    const host = new URL(url).hostname;
+    if (!host.includes(".") || host.length < 4) return "";
+  } catch (err) {
+    return "";
+  }
+  return url;
+}
+
+function maybeAutoLookup(raw, immediate) {
+  const url = readyProductUrl(raw);
+  if (!url || url === ui.lookedUpUrl) return;
+  clearTimeout(linkTimer);
+  const run = () => {
+    if (ui.draft) ui.draft.link = url;
+    lookup(url);
+  };
+  if (immediate) run();
+  else linkTimer = setTimeout(run, 700);
+}
+
+function fillEmpty(key, value) {
+  if (!ui.draft || value == null || value === "") return;
+  if (String(ui.draft[key] || "").trim()) return;
+  ui.draft[key] = value;
+}
+
+function applyListing(result, overwrite) {
+  if (!ui.draft || !result) return;
+  const match = result.match || SafeLogic.matchListing(result.name, result.brand, SafeCatalog);
+  const route = currentRoute();
+  const set = (key, value) => {
+    if (value == null || value === "") return;
+    if (overwrite) ui.draft[key] = value;
+    else fillEmpty(key, value);
+  };
+  if (route.name === "gun-form") {
+    set("make", match.make);
+    set("model", match.model || result.name);
+    set("caliber", match.caliber);
+    set("type", match.type);
+    set("barrelLength", match.barrelLength);
+    if (result.price != null && (overwrite || !String(ui.draft.purchasePrice || "").trim())) {
+      ui.draft.purchasePrice = String(result.price);
+    }
+    if (result.imageUrl && (overwrite || !(ui.draft.photos || []).length)) {
+      ui.draft.photos = [{ id: SafeLogic.createId("photo"), dataUrl: result.imageUrl }];
+    }
+    return;
+  }
+  if (route.name === "build-form") {
+    const named = [match.make, match.model].filter(Boolean).join(" ") || result.name;
+    set("name", named);
+    set("platform", match.platform);
+    return;
+  }
+  set("name", result.name);
+  set("brand", result.brand || match.brand);
+  set("category", match.category || guessCategory(`${result.name} ${result.brand}`));
+  if (result.price != null && (overwrite || !String(ui.draft.price || "").trim())) {
+    ui.draft.price = String(result.price);
+  }
+  if (result.imageUrl && (overwrite || !ui.draft.photo)) ui.draft.photo = result.imageUrl;
+}
+
+async function pasteLink() {
+  let text = "";
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
+      text = await navigator.clipboard.readText();
+    }
+  } catch (err) {
+    text = "";
+  }
+  const url = SafeLogic.extractUrl(text || "");
+  if (url) {
+    if (ui.draft) ui.draft.link = url;
+    lookup(url);
+    return;
+  }
+  ui.focusField = "link";
+  if (String(text || "").trim()) {
+    if (ui.draft) ui.draft.link = String(text).trim();
+    ui.formError = "That clipboard text doesn't include a link.";
+    render();
+    return;
+  }
+  flash("Tap the link field and paste. This phone didn't share the clipboard.");
+  render();
+}
+
 async function lookup(raw) {
   const url = SafeLogic.extractUrl(raw || (ui.draft && ui.draft.link) || "");
   if (!url) {
@@ -1249,11 +1344,16 @@ async function lookup(raw) {
     render();
     return;
   }
+  const draftMark = ui.draft;
+  const seq = ++lookupSeq;
+  if (lookupAbort) lookupAbort.abort();
+  const controller = new AbortController();
+  lookupAbort = controller;
   if (ui.draft) ui.draft.link = url;
+  ui.lookedUpUrl = url;
   ui.lookupBusy = true;
   ui.lookupResult = null;
   ui.formError = "";
-  ui.linkOpen = true;
   render();
   let result = null;
   let message = "";
@@ -1262,7 +1362,6 @@ async function lookup(raw) {
     message = "You're offline, so this name comes from the link itself. Nothing was sent.";
   } else {
     try {
-      const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 8000);
       const response = await fetch(SafeLogic.microlinkRequestUrl(url), {
         signal: controller.signal,
@@ -1278,6 +1377,7 @@ async function lookup(raw) {
           : "Review this before saving. Only the link was sent.";
       }
     } catch (err) {
+      if (seq !== lookupSeq) return;
       result = null;
     }
     if (!result) {
@@ -1285,37 +1385,24 @@ async function lookup(raw) {
       message = "The lookup didn't return a product, so this name comes from the link itself. Edit it before you save.";
     }
   }
+  if (seq !== lookupSeq || ui.draft !== draftMark) return;
+  ui.lookupBusy = false;
   if (!result) {
-    ui.lookupBusy = false;
     ui.formError = "That link couldn't be read.";
     render();
     return;
   }
   result.message = message;
-  ui.lookupBusy = false;
+  result.match = SafeLogic.matchListing(result.name, result.brand, SafeCatalog);
   ui.lookupResult = result;
-  if (ui.draft) {
-    if (!ui.draft.name) ui.draft.name = result.name || "";
-    if (!ui.draft.brand) ui.draft.brand = result.brand || "";
-    if (!ui.draft.price && result.price != null) ui.draft.price = String(result.price);
-    if (!ui.draft.photo && result.imageUrl) ui.draft.photo = result.imageUrl;
-    if (!ui.draft.category) {
-      const guessed = guessCategory(`${result.name} ${result.brand}`);
-      if (guessed) ui.draft.category = guessed;
-    }
-  }
+  applyListing(result, false);
   render();
 }
 
 function useLookup() {
   const result = ui.lookupResult;
   if (!result || !ui.draft) return;
-  ui.draft.name = result.name || ui.draft.name;
-  ui.draft.brand = result.brand || "";
-  ui.draft.price = result.price == null ? ui.draft.price : String(result.price);
-  if (result.imageUrl) ui.draft.photo = result.imageUrl;
-  const guessed = guessCategory(`${result.name} ${result.brand}`);
-  if (guessed) ui.draft.category = guessed;
+  applyListing(result, true);
   render();
 }
 
@@ -1527,9 +1614,8 @@ function onClick(event) {
     render();
     return;
   }
-  if (action === "toggle-link") {
-    ui.linkOpen = !ui.linkOpen;
-    render();
+  if (action === "paste-link") {
+    pasteLink();
     return;
   }
   if (action === "lookup") {
@@ -2027,6 +2113,7 @@ async function boot() {
       const err = document.querySelector(".form-error");
       if (err) err.remove();
       ui.formError = "";
+      if (target.dataset.autolookup) maybeAutoLookup(target.value, false);
       return;
     }
     if (target.dataset.filter) {
@@ -2040,6 +2127,18 @@ async function boot() {
       if (key) ui[key] = target.value;
       render();
     }
+  });
+  app.addEventListener("paste", (event) => {
+    const target = event.target;
+    if (!target.dataset || !target.dataset.autolookup) return;
+    const text = event.clipboardData && event.clipboardData.getData("text");
+    if (!text) return;
+    const url = SafeLogic.extractUrl(text);
+    if (!url) return;
+    event.preventDefault();
+    target.value = url;
+    if (ui.draft) ui.draft.link = url;
+    maybeAutoLookup(url, true);
   });
   app.addEventListener("focusin", (event) => {
     if (!event.target.dataset || !event.target.dataset.suggest) return;

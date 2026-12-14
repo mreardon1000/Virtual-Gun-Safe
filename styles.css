@@ -227,6 +227,18 @@ a.card-link.stack { align-items: stretch; }
 }
 textarea { min-height: 96px; resize: vertical; }
 ::placeholder { color: #8ea196; }
+.link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #1c2822;
+  border: 1px solid var(--brass);
+  border-radius: 16px;
+  padding: 12px;
+}
+.link-row { display: flex; gap: 8px; align-items: stretch; }
+.link-row input { flex: 1; min-width: 0; }
+.link-row .btn { flex: 0 0 auto; min-width: 88px; padding: 0 16px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field > span { font-size: 0.82rem; font-weight: 680; color: var(--muted); }
 
