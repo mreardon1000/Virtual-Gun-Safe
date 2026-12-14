@@ -1,0 +1,7 @@
+{
+  "name": "virtual-gun-safe",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/logic.test.js"
+  }
+}
